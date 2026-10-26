@@ -3,7 +3,7 @@ import { loadConfig } from '@/config/loadConfig';
 import { TokenStorage } from './tokenStorage';
 import { TokenResponse, isExpired, parseTokenResponse } from '@/model/TokenResponse';
 import {
-  AdminIdentity, AdministratorSummary, ClientConfiguration, Entitlement, HealthResponse,
+  AdminIdentity, AdminMaintenancePaymentView, AdministratorSummary, ClientConfiguration, Entitlement, HealthResponse,
   PagedResponse, ScreeningDomainPolicy, ScreeningEmailDomainRuleType, SystemStatus, TracedError, TracedErrorSummary,
 } from '@/model/admin';
 import {
@@ -192,6 +192,12 @@ class BackendApi {
     this.post<ScreeningDomainPolicy>('/v1/admin/screening-domains/approved-emails', { clientId, email });
   removeScreeningApprovedEmail = (approvalId: string) =>
     this.delete<ScreeningDomainPolicy>(`/v1/admin/screening-domains/approved-emails/${encodeURIComponent(approvalId)}`);
+  maintenancePayments = (requestId: string) =>
+    this.get<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/payments`);
+  closeMaintenanceCard = (requestId: string) =>
+    this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/payments/close`);
+  revokeMaintenanceCoordinationLinks = (requestId: string) =>
+    this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/coordination-links/revoke`);
 
   // ---- marketing agent --------------------------------------------------
 

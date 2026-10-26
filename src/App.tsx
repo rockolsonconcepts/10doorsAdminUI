@@ -8,6 +8,7 @@ import { OverviewScreen } from '@/screens/OverviewScreen';
 import { ErrorsScreen } from '@/screens/ErrorsScreen';
 import { PlatformScreen } from '@/screens/PlatformScreen';
 import { ScreeningDomainsScreen } from '@/screens/ScreeningDomainsScreen';
+import { MaintenancePaymentsScreen } from '@/screens/MaintenancePaymentsScreen';
 import { ApprovalQueueScreen } from '@/screens/marketing/ApprovalQueueScreen';
 import { PublicationsScreen } from '@/screens/marketing/PublicationsScreen';
 import { ActivityScreen } from '@/screens/marketing/ActivityScreen';
@@ -27,6 +28,7 @@ function Gate() {
         <Route path="errors" element={<ErrorsScreen />} />
         <Route path="platform" element={<PlatformScreen />} />
         <Route path="screening-domains" element={<ScreeningDomainsScreen />} />
+        <Route path="maintenance-payments" element={<MaintenancePaymentsScreen />} />
         <Route path="marketing" element={<RunScreen />} />
         <Route path="marketing/queue" element={<ApprovalQueueScreen />} />
         <Route path="marketing/publications" element={<PublicationsScreen />} />
