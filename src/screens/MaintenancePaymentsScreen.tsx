@@ -9,7 +9,7 @@ import { AdminMaintenancePaymentView, MaintenanceCardTransaction } from '@/model
 const formatCents = (cents: number | null | undefined) =>
   ((cents ?? 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-type Confirm = 'close' | 'revoke' | null;
+type Confirm = 'close' | 'revoke' | 'resend' | null;
 
 function cardTone(status: string): 'good' | 'bad' | 'default' {
   if (status === 'ACTIVE') return 'good';
@@ -194,7 +194,7 @@ export function MaintenancePaymentsScreen() {
                   {confirm === 'revoke' ? (
                     <div className="space-y-2 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
                       <p className="text-sm text-slate-700 dark:text-slate-200">
-                        Every link for this request stops working, including card access and closing the card. The landlord can request coordination again to send a new link.
+                        Every link for this request stops working, including card access and closing the card. The landlord can request coordination again or an admin can resend a new link.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button variant="danger" disabled={busy} onClick={() => run(() => backendApi.revokeMaintenanceCoordinationLinks(view.request.requestId), 'Coordination links revoked.')}>
@@ -203,8 +203,23 @@ export function MaintenancePaymentsScreen() {
                         <Button variant="secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancel</Button>
                       </div>
                     </div>
+                  ) : confirm === 'resend' ? (
+                    <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                      <p className="text-sm text-slate-700 dark:text-slate-200">
+                        Generates a fresh coordination link and emails it to the support queue without using a landlord call. Existing links remain valid.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button disabled={busy} onClick={() => run(() => backendApi.resendMaintenanceCoordinationLink(view.request.requestId), 'Coordination link resent to the support queue.')}>
+                          {busy ? 'Sending…' : 'Resend link'}
+                        </Button>
+                        <Button variant="secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancel</Button>
+                      </div>
+                    </div>
                   ) : (
-                    <Button variant="secondary" onClick={() => { setActionError(null); setConfirm('revoke'); }}>Revoke coordination links</Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button onClick={() => { setActionError(null); setConfirm('resend'); }}>Resend coordination link</Button>
+                      <Button variant="secondary" onClick={() => { setActionError(null); setConfirm('revoke'); }}>Revoke coordination links</Button>
+                    </div>
                   )}
                 </div>
               </Card>

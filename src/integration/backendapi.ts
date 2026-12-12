@@ -198,6 +198,8 @@ class BackendApi {
     this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/payments/close`);
   revokeMaintenanceCoordinationLinks = (requestId: string) =>
     this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/coordination-links/revoke`);
+  resendMaintenanceCoordinationLink = (requestId: string) =>
+    this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/coordination-links/resend`);
 
   // ---- marketing agent --------------------------------------------------
 
