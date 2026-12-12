@@ -54,6 +54,27 @@ to the properties defaults.
 **Individually approved emails** (e.g. `pm@gmail.com`) may use screening regardless of the domain
 rules, including blocked domains (`/v1/admin/screening-domains/approved-emails`).
 
+### Maintenance Payments
+
+Admin fallback for maintenance repair cards (`/maintenance-payments`, or deep-link with
+`?requestId=<id>`). Landlords can't close a repair card or revoke coordination links; they can only
+request cancellation, and the coordinator closes the card from the coordination page. Use this
+screen when that doesn't happen:
+
+- **Look up** a maintenance request by ID (from the manager's request URL or the coordination /
+  cancellation emails). Shows the request, the money (approved, charged to the landlord, spent,
+  pending vendor charges, refunded), the card, any cancellation request and its reason, the
+  coordination links, card activity and the audit log.
+- **Close card & refund unused** — the fallback when the landlord requested cancellation and the
+  coordinator doesn't respond. Confirm with the coordinator or vendor what is owed first. The card
+  stops working; unused repair money is refunded to the landlord, and money held by pending vendor
+  charges is refunded once those settle or expire. Logged as `ADMIN_CLOSED`.
+- **Revoke coordination links** — for a leaked link. Every link for the request stops working
+  (including card access and closing the card) and the request can be sent for coordination again.
+
+Backend: `/v1/admin/maintenance-requests/{id}/payments`, `.../payments/close`,
+`.../coordination-links/revoke` (SYSTEM_ADMIN). Needs backend PR #252.
+
 ## Marketing Agent
 
 The agent runs in the backend on a schedule and never acts externally on its own. Each tick

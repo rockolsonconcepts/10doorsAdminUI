@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import clsx from 'clsx';
-import { Activity, AlertTriangle, Building2, Megaphone, Menu, Moon, Sun, LogOut, X, ClipboardCheck, Send, BookOpen, ListChecks, PenLine, Ear, PlayCircle, MailCheck } from 'lucide-react';
+import { Activity, AlertTriangle, Building2, Megaphone, Menu, Moon, Sun, LogOut, X, ClipboardCheck, Send, BookOpen, ListChecks, PenLine, Ear, PlayCircle, MailCheck, Wrench } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useTheme } from '@/theme/themeProvider';
 
@@ -13,6 +13,7 @@ const nav = [
       { to: '/errors', label: 'Traced Errors', icon: AlertTriangle },
       { to: '/platform', label: 'Clients & Admins', icon: Building2 },
       { to: '/screening-domains', label: 'Screening Domains', icon: MailCheck },
+      { to: '/maintenance-payments', label: 'Maintenance Payments', icon: Wrench },
     ],
   },
   {

@@ -120,3 +120,89 @@ export interface ScreeningDomainPolicy {
   rules: ScreeningEmailDomainRule[];
   approvedEmails?: ScreeningApprovedEmail[];
 }
+
+// ---- maintenance repair payments ------------------------------------------
+
+export interface MaintenanceRepairCard {
+  last4: string;
+  expMonth: number | null;
+  expYear: number | null;
+  status: 'ACTIVE' | 'FROZEN' | 'CANCELLED' | string;
+  limitCents: number;
+  spentCents: number;
+  remainingCents: number;
+  issuer: 'STRIPE' | 'SIMULATED' | string;
+  issuerCardId: string;
+}
+
+export interface MaintenanceRepairApproval {
+  approvalId: string;
+  repairAmountCents: number;
+  feeAmountCents: number;
+  totalAmountCents: number;
+  status: string;
+  approvedAt: number;
+  note: string | null;
+}
+
+export interface MaintenanceCardTransaction {
+  transactionId: string;
+  kind: 'AUTHORIZATION' | 'CAPTURE' | 'REFUND' | string;
+  approved: boolean;
+  /** Approved authorization still holding card funds. */
+  pending?: boolean;
+  declineReason: string | null;
+  amountCents: number;
+  merchantName: string | null;
+  createdAt: number;
+}
+
+export interface MaintenanceAuditEntry {
+  eventId: string;
+  category: string;
+  action: string;
+  actorType: string;
+  actorId: string | null;
+  newValue: string | null;
+  ipAddress: string | null;
+  createdAt: number;
+}
+
+export interface MaintenancePaymentLedger {
+  paymentStatus: string;
+  approvedRepairCents: number;
+  fundedRepairCents: number;
+  chargedToLandlordCents: number;
+  spentCents: number;
+  pendingCents: number;
+  refundedToLandlordCents: number;
+  autoCloseAt: number | null;
+  cancellationRequestedAt: number | null;
+  cancellationReason: string | null;
+  card: MaintenanceRepairCard | null;
+  approvals: MaintenanceRepairApproval[];
+  transactions: MaintenanceCardTransaction[];
+  auditTrail: MaintenanceAuditEntry[];
+  simulated: boolean;
+}
+
+export interface MaintenanceCoordinationLink {
+  linkId: string;
+  createdAt: number;
+  expiresAt: number;
+  revokedAt: number | null;
+  revokedBy: string | null;
+}
+
+export interface AdminMaintenancePaymentView {
+  request: {
+    requestId: string;
+    issueTitle: string | null;
+    status: string | null;
+    unitId: string | null;
+    coordinationRequested: boolean;
+    coordinationRequestedAt: number | null;
+  };
+  payments: MaintenancePaymentLedger;
+  coordinationLinks: MaintenanceCoordinationLink[];
+}
