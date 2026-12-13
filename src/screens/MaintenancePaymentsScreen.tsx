@@ -57,7 +57,7 @@ function IssuingFinancialAccountCard() {
   const [override, setOverride] = useState<IssuingFinancialAccountStatus | null>(null);
   const [transferDollars, setTransferDollars] = useState('');
   const [confirmTransferCents, setConfirmTransferCents] = useState<number | null>(null);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [pendingAttempt, setPendingAttempt] = useState<{ amountCents: number; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -100,7 +100,12 @@ function IssuingFinancialAccountCard() {
       return;
     }
     setConfirmTransferCents(cents);
-    setPendingKey(`admin-fa-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    if (!pendingAttempt || pendingAttempt.amountCents !== cents) {
+      setPendingAttempt({
+        amountCents: cents,
+        key: `admin-fa-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      });
+    }
   }
 
   async function onConfirmTransfer() {
@@ -111,12 +116,12 @@ function IssuingFinancialAccountCard() {
     try {
       const result = await backendApi.transferToIssuingFinancialAccount(
         confirmTransferCents,
-        pendingKey ?? undefined,
+        pendingAttempt?.key,
       );
       setOverride(result.status);
       setTransferDollars('');
       setConfirmTransferCents(null);
-      setPendingKey(null);
+      setPendingAttempt(null);
       setNotice(`Transferred ${formatCents(result.amountCents)} to ${result.financialAccountId} (payout ${result.payoutId || result.payoutStatus}).`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -278,7 +283,6 @@ function IssuingFinancialAccountCard() {
                   disabled={busy}
                   onClick={() => {
                     setConfirmTransferCents(null);
-                    setPendingKey(null);
                   }}
                 >
                   Cancel
