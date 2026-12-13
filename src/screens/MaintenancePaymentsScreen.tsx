@@ -1,20 +1,38 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { backendApi } from '@/integration/backendapi';
 import { useAsync } from '@/hooks/useAsync';
 import { Badge, Button, Card, Empty, ErrorNote, PageHeader, Spinner, Table, inputClass } from '@/components/ui';
 import { formatDateTime, labelFor } from '@/lib/format';
-import { AdminMaintenancePaymentView, MaintenanceCardTransaction } from '@/model/admin';
+import {
+  AdminCoordinationRequestSummary,
+  AdminMaintenancePaymentView,
+  MaintenanceCardTransaction,
+} from '@/model/admin';
 
 const formatCents = (cents: number | null | undefined) =>
   ((cents ?? 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
 type Confirm = 'close' | 'revoke' | 'resend' | null;
+type ListTab = 'open' | 'attention' | 'closed' | 'all';
 
 function cardTone(status: string): 'good' | 'bad' | 'default' {
   if (status === 'ACTIVE') return 'good';
   if (status === 'FROZEN') return 'bad';
   return 'default';
+}
+
+function isClosedSummary(item: AdminCoordinationRequestSummary): boolean {
+  const cardOpen = !!item.cardStatus && item.cardStatus !== 'CANCELLED';
+  if (cardOpen || item.needsAttention) return false;
+  return item.status === 'COMPLETED' || item.status === 'CANCELLED' || item.paymentStatus === 'CARD_CLOSED';
+}
+
+function formatProperty(address: string | null | undefined, unitLabel: string | null | undefined): string {
+  if (!address && !unitLabel) return '—';
+  if (address && unitLabel) return `${address} · Unit ${unitLabel}`;
+  return address ?? `Unit ${unitLabel}`;
 }
 
 function transactionLabel(t: MaintenanceCardTransaction): string {
@@ -34,18 +52,25 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Admin fallback for repair payments: look up a maintenance request, then revoke its coordination
- * links or close its card when the coordinator doesn't respond to a cancellation request.
+ * Admin console view for maintenance coordination & repair payments: lists all coordination
+ * requests with attention items surfaced at the top, and opens a per-request detail view to
+ * inspect the ledger, resend or revoke coordination links, or close the card.
  */
 export function MaintenancePaymentsScreen() {
   const [params, setParams] = useSearchParams();
   const requestId = params.get('requestId') ?? '';
-  const [input, setInput] = useState(requestId);
+  const [tab, setTab] = useState<ListTab>('open');
+  const [search, setSearch] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [override, setOverride] = useState<AdminMaintenancePaymentView | null>(null);
+
+  const list = useAsync(
+    () => (requestId ? Promise.resolve(null) : backendApi.coordinationRequests()),
+    [requestId],
+  );
 
   const lookup = useAsync(
     () => (requestId ? backendApi.maintenancePayments(requestId) : Promise.resolve(null)),
@@ -53,15 +78,28 @@ export function MaintenancePaymentsScreen() {
   );
   const view = override?.request.requestId === requestId ? override : lookup.data;
 
-  function onLookup(e: FormEvent) {
-    e.preventDefault();
-    const id = input.trim();
-    if (!id) return;
+  function openRequest(id: string) {
+    const trimmed = id.trim();
+    if (!trimmed) return;
     setOverride(null);
     setNotice(null);
     setActionError(null);
     setConfirm(null);
-    setParams({ requestId: id });
+    setParams({ requestId: trimmed });
+  }
+
+  function backToList() {
+    setOverride(null);
+    setNotice(null);
+    setActionError(null);
+    setConfirm(null);
+    setParams({});
+  }
+
+  function onDirectLookup(e: FormEvent) {
+    e.preventDefault();
+    if (!search.trim() || filteredItems.length > 0) return;
+    openRequest(search);
   }
 
   async function run(action: () => Promise<AdminMaintenancePaymentView>, message: string) {
@@ -78,6 +116,203 @@ export function MaintenancePaymentsScreen() {
     }
   }
 
+  const allItems = list.data ?? [];
+  const counts = useMemo(() => {
+    let open = 0;
+    let attention = 0;
+    let closed = 0;
+    for (const item of allItems) {
+      if (item.needsAttention) attention++;
+      if (isClosedSummary(item)) closed++;
+      else open++;
+    }
+    return { open, attention, closed, all: allItems.length };
+  }, [allItems]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allItems.filter((item) => {
+      if (tab === 'attention' && !item.needsAttention) return false;
+      if (tab === 'open' && isClosedSummary(item)) return false;
+      if (tab === 'closed' && !isClosedSummary(item)) return false;
+      if (!q) return true;
+      return (
+        item.requestId.toLowerCase().includes(q) ||
+        (item.issueTitle ?? '').toLowerCase().includes(q) ||
+        (item.propertyAddress ?? '').toLowerCase().includes(q) ||
+        (item.landlordName ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [allItems, tab, search]);
+
+  if (!requestId) {
+    const tabs: { key: ListTab; label: string; count: number }[] = [
+      { key: 'open', label: 'Open', count: counts.open },
+      { key: 'attention', label: 'Needs attention', count: counts.attention },
+      { key: 'closed', label: 'Closed', count: counts.closed },
+      { key: 'all', label: 'All', count: counts.all },
+    ];
+
+    return (
+      <>
+        <PageHeader
+          title="Maintenance Coordination"
+          subtitle="All maintenance coordination requests and repair cards. Requests needing attention are surfaced at the top."
+          actions={
+            <Button variant="secondary" onClick={list.reload} disabled={list.loading}>
+              <RefreshCw className={`h-3.5 w-3.5 ${list.loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          }
+        />
+        <div className="space-y-4">
+          <Card>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-1.5">
+                {tabs.map((t) => {
+                  const active = tab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setTab(t.key)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                        active
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15'
+                      }`}
+                    >
+                      {t.label}
+                      <span
+                        className={`rounded-full px-1.5 py-0.2 text-xs ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : t.key === 'attention' && t.count > 0
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                              : 'bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {t.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <form className="flex gap-2 sm:w-80" onSubmit={onDirectLookup}>
+                <input
+                  className={inputClass}
+                  placeholder="Filter by title, address, landlord, or ID…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search.trim() && filteredItems.length === 0 && (
+                  <Button type="submit" variant="secondary" className="shrink-0">Open ID</Button>
+                )}
+              </form>
+            </div>
+          </Card>
+
+          <ErrorNote message={list.error} />
+          <Card>
+            {list.loading && !list.data ? (
+              <Spinner />
+            ) : !filteredItems.length ? (
+              <Empty>
+                {allItems.length === 0
+                  ? 'No maintenance coordination requests yet.'
+                  : 'No coordination requests match the current filter.'}
+              </Empty>
+            ) : (
+              <Table
+                head={
+                  <>
+                    <th>Request</th>
+                    <th>Property &amp; Landlord</th>
+                    <th>Status</th>
+                    <th className="text-right">Approved / Spent</th>
+                    <th>Links</th>
+                    <th>Requested</th>
+                  </>
+                }
+              >
+                {filteredItems.map((item) => {
+                  const cardOpen = !!item.cardStatus && item.cardStatus !== 'CANCELLED';
+                  return (
+                    <tr
+                      key={item.requestId}
+                      tabIndex={0}
+                      role="link"
+                      onClick={() => openRequest(item.requestId)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openRequest(item.requestId);
+                        }
+                      }}
+                      className="cursor-pointer transition hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-white/5 dark:focus-visible:bg-white/5"
+                    >
+                      <td>
+                        <div className="font-medium text-slate-900 dark:text-slate-50">
+                          {item.issueTitle ?? item.requestId}
+                        </div>
+                        <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                          {item.requestId}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="text-slate-900 dark:text-slate-50">
+                          {formatProperty(item.propertyAddress, item.unitLabel)}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {item.landlordName ?? '—'}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.cancellationRequestedAt && cardOpen && (
+                            <Badge tone="warn">Cancellation requested</Badge>
+                          )}
+                          {item.cardStatus === 'FROZEN' && <Badge tone="bad">Card frozen</Badge>}
+                          <Badge tone={cardOpen ? 'good' : 'default'}>
+                            {labelFor(item.paymentStatus)}
+                          </Badge>
+                          {item.status && <Badge>{labelFor(item.status)}</Badge>}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap text-right">
+                        {item.approvedRepairCents > 0 ? (
+                          <div>
+                            <div className="font-medium text-slate-900 dark:text-slate-50">
+                              {formatCents(item.approvedRepairCents)}
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                              {formatCents(item.spentCents)} spent
+                              {item.pendingCents > 0 ? ` · ${formatCents(item.pendingCents)} pending` : ''}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <Badge tone={item.activeLinkCount > 0 ? 'info' : 'default'}>
+                          {item.activeLinkCount} active
+                        </Badge>
+                      </td>
+                      <td className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+                        {formatDateTime(item.coordinationRequestedAt ?? item.openTimestamp)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            )}
+          </Card>
+        </div>
+      </>
+    );
+  }
+
   const payments = view?.payments;
   const card = payments?.card;
   const cardOpen = !!card && card.status !== 'CANCELLED';
@@ -87,29 +322,18 @@ export function MaintenancePaymentsScreen() {
   return (
     <>
       <PageHeader
-        title="Maintenance Payments"
-        subtitle="Look up a maintenance request's repair card. Landlords can only request cancellation; close the card here when the coordinator doesn't respond, or revoke leaked coordination links."
+        title="Maintenance Coordination"
+        subtitle="Inspect a maintenance request's repair card, resend or revoke coordination links, or close the card when the coordinator doesn't respond."
+        actions={
+          <Button variant="secondary" onClick={backToList}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            All coordination requests
+          </Button>
+        }
       />
       <div className="space-y-6">
-        <Card title="Maintenance request">
-          <form className="flex flex-wrap gap-2" onSubmit={onLookup}>
-            <div className="w-full sm:w-96">
-              <input
-                className={inputClass}
-                placeholder="Maintenance request ID"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-            </div>
-            <Button type="submit" disabled={!input.trim()}>Look up</Button>
-          </form>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            The ID is in the manager's request URL, the coordination emails, and the cancellation request email.
-          </p>
-        </Card>
-
         <ErrorNote message={lookup.error} />
-        {requestId && lookup.loading && !view ? <Spinner /> : view && payments && (
+        {lookup.loading && !view ? <Spinner /> : view && payments && (
           <>
             <Card
               title={view.request.issueTitle ?? view.request.requestId}
@@ -118,6 +342,8 @@ export function MaintenancePaymentsScreen() {
               <div className="grid gap-6 lg:grid-cols-2">
                 <div className="space-y-1">
                   <Row label="Request ID" value={view.request.requestId} />
+                  <Row label="Property" value={formatProperty(view.request.propertyAddress, view.request.unitLabel)} />
+                  <Row label="Landlord" value={view.request.landlordName ?? '—'} />
                   <Row label="Request status" value={view.request.status ? labelFor(view.request.status) : '—'} />
                   <Row
                     label="Coordination requested"
