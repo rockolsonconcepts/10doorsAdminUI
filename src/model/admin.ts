@@ -194,12 +194,36 @@ export interface MaintenanceCoordinationLink {
   revokedBy: string | null;
 }
 
+export interface AdminCoordinationRequestSummary {
+  requestId: string;
+  issueTitle: string | null;
+  status: string | null;
+  paymentStatus: string;
+  cardStatus: string | null;
+  propertyAddress: string | null;
+  unitLabel: string | null;
+  landlordName: string | null;
+  coordinationRequested: boolean;
+  coordinationRequestedAt: number | null;
+  openTimestamp: number;
+  cancellationRequestedAt: number | null;
+  approvedRepairCents: number;
+  spentCents: number;
+  pendingCents: number;
+  remainingCents: number;
+  activeLinkCount: number;
+  needsAttention: boolean;
+}
+
 export interface AdminMaintenancePaymentView {
   request: {
     requestId: string;
     issueTitle: string | null;
     status: string | null;
     unitId: string | null;
+    propertyAddress: string | null;
+    unitLabel: string | null;
+    landlordName: string | null;
     coordinationRequested: boolean;
     coordinationRequestedAt: number | null;
   };
