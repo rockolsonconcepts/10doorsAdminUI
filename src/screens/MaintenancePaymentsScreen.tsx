@@ -240,8 +240,16 @@ export function MaintenancePaymentsScreen() {
                   return (
                     <tr
                       key={item.requestId}
+                      tabIndex={0}
+                      role="link"
                       onClick={() => openRequest(item.requestId)}
-                      className="cursor-pointer transition hover:bg-slate-50 dark:hover:bg-white/5"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openRequest(item.requestId);
+                        }
+                      }}
+                      className="cursor-pointer transition hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-white/5 dark:focus-visible:bg-white/5"
                     >
                       <td>
                         <div className="font-medium text-slate-900 dark:text-slate-50">
