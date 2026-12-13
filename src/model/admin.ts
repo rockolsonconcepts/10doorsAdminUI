@@ -230,3 +230,26 @@ export interface AdminMaintenancePaymentView {
   payments: MaintenancePaymentLedger;
   coordinationLinks: MaintenanceCoordinationLink[];
 }
+
+export interface IssuingFinancialAccountStatus {
+  provider: 'stripe' | 'simulated' | string;
+  testMode: boolean;
+  configured: boolean;
+  source: 'ENV' | 'DATABASE' | 'STRIPE_DISCOVERED' | 'NONE' | 'SIMULATED' | string;
+  financialAccountId: string | null;
+  displayName: string | null;
+  accountStatus: string | null;
+  financialAccountAvailableCents: number;
+  financialAccountInboundPendingCents: number;
+  financialAccountOutboundPendingCents: number;
+  paymentsBalanceAvailableCents: number;
+  paymentsBalancePendingCents: number;
+}
+
+export interface IssuingFinancialAccountTransferResult {
+  payoutId: string;
+  payoutStatus: string;
+  amountCents: number;
+  financialAccountId: string;
+  status: IssuingFinancialAccountStatus;
+}

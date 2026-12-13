@@ -8,6 +8,7 @@ import { formatDateTime, labelFor } from '@/lib/format';
 import {
   AdminCoordinationRequestSummary,
   AdminMaintenancePaymentView,
+  IssuingFinancialAccountStatus,
   MaintenanceCardTransaction,
 } from '@/model/admin';
 
@@ -48,6 +49,273 @@ function Row({ label, value }: { label: string; value: string }) {
       <span className="text-slate-500 dark:text-slate-400">{label}</span>
       <span className="font-medium text-slate-900 dark:text-slate-50">{value}</span>
     </div>
+  );
+}
+
+function IssuingFinancialAccountCard() {
+  const statusQuery = useAsync(() => backendApi.issuingFinancialAccount(), []);
+  const [override, setOverride] = useState<IssuingFinancialAccountStatus | null>(null);
+  const [transferDollars, setTransferDollars] = useState('');
+  const [confirmTransferCents, setConfirmTransferCents] = useState<number | null>(null);
+  const [pendingAttempt, setPendingAttempt] = useState<{ amountCents: number; key: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const status = override ?? statusQuery.data;
+
+  function parseDollarCents(raw: string): number | null {
+    const trimmed = raw.trim().replace(/^\$\s*/, '');
+    if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(trimmed)) return null;
+    const cents = Math.round(Number(trimmed.replace(/,/g, '')) * 100);
+    return Number.isFinite(cents) && cents > 0 ? cents : null;
+  }
+
+  async function onEnsure() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await backendApi.ensureIssuingFinancialAccount();
+      setOverride(updated);
+      setNotice(`Issuing Financial Account ready (${updated.financialAccountId}).`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onRequestTransfer(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const cents = parseDollarCents(transferDollars);
+    if (!cents) {
+      setError('Enter a valid USD amount greater than $0.00 (e.g., 500 or 250.00).');
+      return;
+    }
+    if (status && cents > status.paymentsBalanceAvailableCents) {
+      setError(`Amount exceeds available Stripe Payments balance (${formatCents(status.paymentsBalanceAvailableCents)}).`);
+      return;
+    }
+    setConfirmTransferCents(cents);
+    if (!pendingAttempt || pendingAttempt.amountCents !== cents) {
+      setPendingAttempt({
+        amountCents: cents,
+        key: `admin-fa-transfer-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      });
+    }
+  }
+
+  async function onConfirmTransfer() {
+    if (!confirmTransferCents) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await backendApi.transferToIssuingFinancialAccount(
+        confirmTransferCents,
+        pendingAttempt?.key,
+      );
+      setOverride(result.status);
+      setTransferDollars('');
+      setConfirmTransferCents(null);
+      setPendingAttempt(null);
+      setNotice(`Transferred ${formatCents(result.amountCents)} to ${result.financialAccountId} (payout ${result.payoutId || result.payoutStatus}).`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCreditTestFunds() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await backendApi.creditIssuingTestFunds(500_000);
+      setOverride(updated);
+      setNotice('Added $5,000.00 in Stripe test funds to the Issuing Financial Account.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (statusQuery.loading && !status) {
+    return (
+      <Card>
+        <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+          <span>Loading Issuing Financial Account…</span>
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+        </div>
+      </Card>
+    );
+  }
+
+  if (statusQuery.error && !status) {
+    return <ErrorNote message={`Issuing Financial Account: ${statusQuery.error}`} />;
+  }
+
+  if (!status) return null;
+
+  if (status.provider !== 'stripe') {
+    return (
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div>
+            <span className="font-medium text-slate-900 dark:text-slate-50">Issuing Financial Account</span>
+            <span className="ml-2 text-slate-500 dark:text-slate-400">
+              Maintenance payments are running in simulated mode.
+            </span>
+          </div>
+          <Badge tone="warn">Simulated</Badge>
+        </div>
+      </Card>
+    );
+  }
+
+  const canTransfer = status.configured && status.paymentsBalanceAvailableCents > 0;
+
+  return (
+    <Card>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                Issuing Financial Account
+              </h3>
+              {status.testMode && <Badge tone="warn">Test mode</Badge>}
+              {status.configured ? (
+                <Badge tone="good">{status.accountStatus ? labelFor(status.accountStatus) : 'Configured'}</Badge>
+              ) : (
+                <Badge tone="warn">Not set up</Badge>
+              )}
+              {status.configured && status.source && (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Source: {labelFor(status.source)}
+                </span>
+              )}
+            </div>
+            {status.financialAccountId ? (
+              <p className="mt-1 font-mono text-xs text-slate-500 dark:text-slate-400">
+                {status.displayName ? `${status.displayName} · ` : ''}
+                {status.financialAccountId}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                No Stripe Financial Account is saved yet. Click Set up to discover an existing one or create one automatically.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!status.configured && (
+              <Button variant="primary" disabled={busy} onClick={onEnsure}>
+                {busy ? 'Setting up…' : 'Set up Financial Account'}
+              </Button>
+            )}
+            {status.testMode && status.configured && (
+              <Button variant="secondary" disabled={busy} onClick={onCreditTestFunds}>
+                {busy ? 'Working…' : 'Add $5,000 test funds'}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={busy || statusQuery.loading}
+              onClick={() => {
+                setOverride(null);
+                statusQuery.reload();
+              }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${statusQuery.loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-3 dark:border-white/10">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Issuing float available</p>
+            <p className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-slate-50">
+              {formatCents(status.financialAccountAvailableCents)}
+            </p>
+            {(status.financialAccountInboundPendingCents > 0 || status.financialAccountOutboundPendingCents > 0) && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {status.financialAccountInboundPendingCents > 0
+                  ? `${formatCents(status.financialAccountInboundPendingCents)} inbound pending`
+                  : ''}
+                {status.financialAccountInboundPendingCents > 0 && status.financialAccountOutboundPendingCents > 0
+                  ? ' · '
+                  : ''}
+                {status.financialAccountOutboundPendingCents > 0
+                  ? `${formatCents(status.financialAccountOutboundPendingCents)} outbound pending`
+                  : ''}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Stripe Payments available</p>
+            <p className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-slate-50">
+              {formatCents(status.paymentsBalanceAvailableCents)}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {formatCents(status.paymentsBalancePendingCents)} pending settlement
+            </p>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Transfer from Payments balance</p>
+            {confirmTransferCents ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-slate-700 dark:text-slate-200">
+                  Move <strong>{formatCents(confirmTransferCents)}</strong> to Issuing?
+                </span>
+                <Button variant="primary" disabled={busy} onClick={onConfirmTransfer}>
+                  {busy ? 'Transferring…' : 'Confirm'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmTransferCents(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <form className="mt-1 flex gap-2" onSubmit={onRequestTransfer}>
+                <input
+                  className={inputClass}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Amount (USD)"
+                  aria-label="Transfer amount in USD"
+                  value={transferDollars}
+                  onChange={(e) => setTransferDollars(e.target.value)}
+                  disabled={!canTransfer || busy}
+                />
+                <Button type="submit" variant="primary" className="shrink-0" disabled={!canTransfer || busy}>
+                  Transfer
+                </Button>
+              </form>
+            )}
+          </div>
+        </div>
+
+        {notice && (
+          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+            {notice}
+          </p>
+        )}
+        <ErrorNote message={error} />
+      </div>
+    </Card>
   );
 }
 
@@ -166,6 +434,8 @@ export function MaintenancePaymentsScreen() {
           }
         />
         <div className="space-y-4">
+          <IssuingFinancialAccountCard />
+
           <Card>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-1.5">

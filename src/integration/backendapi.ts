@@ -4,6 +4,7 @@ import { TokenStorage } from './tokenStorage';
 import { TokenResponse, isExpired, parseTokenResponse } from '@/model/TokenResponse';
 import {
   AdminCoordinationRequestSummary, AdminIdentity, AdminMaintenancePaymentView, AdministratorSummary, ClientConfiguration, Entitlement, HealthResponse,
+  IssuingFinancialAccountStatus, IssuingFinancialAccountTransferResult,
   PagedResponse, ScreeningDomainPolicy, ScreeningEmailDomainRuleType, SystemStatus, TracedError, TracedErrorSummary,
 } from '@/model/admin';
 import {
@@ -202,6 +203,19 @@ class BackendApi {
     this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/coordination-links/revoke`);
   resendMaintenanceCoordinationLink = (requestId: string) =>
     this.post<AdminMaintenancePaymentView>(`/v1/admin/maintenance-requests/${encodeURIComponent(requestId)}/coordination-links/resend`);
+  issuingFinancialAccount = () =>
+    this.get<IssuingFinancialAccountStatus>('/v1/admin/maintenance-requests/financial-account');
+  ensureIssuingFinancialAccount = () =>
+    this.post<IssuingFinancialAccountStatus>('/v1/admin/maintenance-requests/financial-account/ensure');
+  transferToIssuingFinancialAccount = (amountCents: number, idempotencyKey?: string) =>
+    this.post<IssuingFinancialAccountTransferResult>('/v1/admin/maintenance-requests/financial-account/transfer', {
+      amountCents,
+      idempotencyKey,
+    });
+  creditIssuingTestFunds = (amountCents: number) =>
+    this.post<IssuingFinancialAccountStatus>('/v1/admin/maintenance-requests/financial-account/test-credit', {
+      amountCents,
+    });
 
   // ---- marketing agent --------------------------------------------------
 
