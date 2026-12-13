@@ -65,9 +65,9 @@ function IssuingFinancialAccountCard() {
   const status = override ?? statusQuery.data;
 
   function parseDollarCents(raw: string): number | null {
-    const cleaned = raw.replace(/[$,\s]/g, '');
-    if (!cleaned || !/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
-    const cents = Math.round(Number(cleaned) * 100);
+    const trimmed = raw.trim().replace(/^\$\s*/, '');
+    if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(trimmed)) return null;
+    const cents = Math.round(Number(trimmed.replace(/,/g, '')) * 100);
     return Number.isFinite(cents) && cents > 0 ? cents : null;
   }
 
