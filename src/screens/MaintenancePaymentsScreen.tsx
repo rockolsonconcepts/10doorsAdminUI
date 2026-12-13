@@ -98,7 +98,7 @@ export function MaintenancePaymentsScreen() {
 
   function onDirectLookup(e: FormEvent) {
     e.preventDefault();
-    if (!search.trim()) return;
+    if (!search.trim() || filteredItems.length > 0) return;
     openRequest(search);
   }
 
