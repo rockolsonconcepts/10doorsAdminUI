@@ -172,6 +172,23 @@ function IssuingFinancialAccountCard() {
 
   if (!status) return null;
 
+  if (status.enabled === false || status.provider === 'disabled') {
+    return (
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div>
+            <span className="font-medium text-slate-900 dark:text-slate-50">Issuing Financial Account</span>
+            <span className="ml-2 text-slate-500 dark:text-slate-400">
+              Maintenance card payments are disabled (<code className="text-xs">MAINTENANCE_PAYMENTS_ENABLED=false</code>).
+              Coordination requests and quotes remain active.
+            </span>
+          </div>
+          <Badge tone="default">Disabled</Badge>
+        </div>
+      </Card>
+    );
+  }
+
   if (status.provider !== 'stripe') {
     return (
       <Card>
