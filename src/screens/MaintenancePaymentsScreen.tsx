@@ -58,6 +58,8 @@ function IssuingFinancialAccountCard() {
   const [transferDollars, setTransferDollars] = useState('');
   const [confirmTransferCents, setConfirmTransferCents] = useState<number | null>(null);
   const [pendingAttempt, setPendingAttempt] = useState<{ amountCents: number; key: string } | null>(null);
+  const [showTestCredit, setShowTestCredit] = useState(false);
+  const [testCreditDollars, setTestCreditDollars] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -130,14 +132,22 @@ function IssuingFinancialAccountCard() {
     }
   }
 
-  async function onCreditTestFunds() {
-    setBusy(true);
+  async function onCreditTestFunds(e: FormEvent) {
+    e.preventDefault();
     setError(null);
     setNotice(null);
+    const cents = parseDollarCents(testCreditDollars);
+    if (!cents) {
+      setError('Enter a valid USD test credit amount greater than $0.00 (e.g., 500 or 250.00).');
+      return;
+    }
+    setBusy(true);
     try {
-      const updated = await backendApi.creditIssuingTestFunds(500_000);
+      const updated = await backendApi.creditIssuingTestFunds(cents);
       setOverride(updated);
-      setNotice('Added $5,000.00 in Stripe test funds to the Issuing Financial Account.');
+      setTestCreditDollars('');
+      setShowTestCredit(false);
+      setNotice(`Added ${formatCents(cents)} in Stripe test funds to the Issuing Financial Account.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -161,6 +171,23 @@ function IssuingFinancialAccountCard() {
   }
 
   if (!status) return null;
+
+  if (status.enabled === false || status.provider === 'disabled') {
+    return (
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div>
+            <span className="font-medium text-slate-900 dark:text-slate-50">Issuing Financial Account</span>
+            <span className="ml-2 text-slate-500 dark:text-slate-400">
+              Maintenance card payments are disabled (<code className="text-xs">MAINTENANCE_PAYMENTS_ENABLED=false</code>).
+              Coordination requests and quotes remain active.
+            </span>
+          </div>
+          <Badge tone="default">Disabled</Badge>
+        </div>
+      </Card>
+    );
+  }
 
   if (status.provider !== 'stripe') {
     return (
@@ -219,9 +246,38 @@ function IssuingFinancialAccountCard() {
               </Button>
             )}
             {status.testMode && status.configured && (
-              <Button variant="secondary" disabled={busy} onClick={onCreditTestFunds}>
-                {busy ? 'Working…' : 'Add $5,000 test funds'}
-              </Button>
+              showTestCredit ? (
+                <form className="flex flex-wrap items-center gap-2" onSubmit={onCreditTestFunds}>
+                  <input
+                    className={`${inputClass} w-32`}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Amount (USD)"
+                    aria-label="Test funds amount in USD"
+                    value={testCreditDollars}
+                    onChange={(e) => setTestCreditDollars(e.target.value)}
+                    disabled={busy}
+                  />
+                  <Button type="submit" variant="primary" disabled={busy}>
+                    {busy ? 'Adding…' : 'Add'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setShowTestCredit(false);
+                      setTestCreditDollars('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </form>
+              ) : (
+                <Button variant="secondary" disabled={busy} onClick={() => setShowTestCredit(true)}>
+                  Add test funds
+                </Button>
+              )
             )}
             <Button
               variant="secondary"

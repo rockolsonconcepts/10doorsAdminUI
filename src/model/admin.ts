@@ -232,10 +232,11 @@ export interface AdminMaintenancePaymentView {
 }
 
 export interface IssuingFinancialAccountStatus {
-  provider: 'stripe' | 'simulated' | string;
+  enabled?: boolean;
+  provider: 'stripe' | 'simulated' | 'disabled' | string;
   testMode: boolean;
   configured: boolean;
-  source: 'ENV' | 'DATABASE' | 'STRIPE_DISCOVERED' | 'NONE' | 'SIMULATED' | string;
+  source: 'ENV' | 'DATABASE' | 'STRIPE_DISCOVERED' | 'NONE' | 'SIMULATED' | 'DISABLED' | string;
   financialAccountId: string | null;
   displayName: string | null;
   accountStatus: string | null;
